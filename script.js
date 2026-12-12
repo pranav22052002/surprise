@@ -12,7 +12,10 @@
 (async function () {
   'use strict';
 
-  const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js';
+  // Minified build (about half the download). Start fetching it right away, in parallel with everything else.
+  const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.min.js';
+  const threeImport = import(THREE_URL);
+  threeImport.catch(() => {}); // a failure is handled where the scene is built
 
   /* ------------------------------------------------------------
      0. PERSONALISE
@@ -23,7 +26,7 @@
     from: 'Yours, always', // how you sign the letter
     youtube: '', // or play a song from YouTube instead: paste its link here
     music: 'music/our-song.mp3', // or your own song file: put it in the music folder with this name
-    musicStart: 00, // start the song at this many seconds (e.g. 42 to begin at the chorus)
+    musicStart: 0, // start the song at this many seconds, e.g. 19 (write 19, never 019 or 00: a leading 0 breaks the page)
 
     // Shown one at a time when she taps the button on a slide
     reasons: [
@@ -433,7 +436,9 @@
   function setupMp3() {
     if (!CONFIG.music || audio) return;
     audio = new Audio();
-    audio.preload = 'auto';
+    // Only fetch the song's details now; the song itself streams once she taps in,
+    // so it does not slow down the first load on a phone connection
+    audio.preload = 'metadata';
     audio.volume = 0;
     // Loop back to musicStart (not 0:00) each time the song ends
     audio.addEventListener('ended', () => {
@@ -496,17 +501,21 @@
      3. 3D SCENE
      ------------------------------------------------------------ */
   let gl = null;
-  try {
-    // Give up on the 3D scene if the CDN does not answer within 10 seconds
-    const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('Three.js load timed out')), 10000));
-    const THREE = await Promise.race([import(THREE_URL), timeout]);
-    gl = createScene(THREE);
-  } catch (err) {
-    console.warn('3D scene unavailable, showing the page without it.', err);
-    html.classList.add('no-gl');
-    ui.canvas.style.display = 'none';
-  }
-  html.classList.add('loaded');
+  // Built in the background: the "Open your surprise" button shows straight away instead of waiting for this
+  const sceneReady = (async () => {
+    try {
+      // Give up on the 3D scene if the CDN does not answer within 15 seconds (slow mobile data)
+      const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('Three.js load timed out')), 15000));
+      const THREE = await Promise.race([threeImport, timeout]);
+      gl = createScene(THREE);
+    } catch (err) {
+      console.warn('3D scene unavailable, showing the page without it.', err);
+      gl = null;
+      html.classList.add('no-gl');
+      ui.canvas.style.display = 'none';
+    }
+    html.classList.add('loaded');
+  })();
 
   function createScene(THREE) {
     const CAM_Z = 12;
@@ -520,12 +529,16 @@
     const dummy = new THREE.Object3D();
     const col = new THREE.Color();
 
+    // Phones (Android and iPhone) have sharp screens but weaker GPUs: render fewer pixels there
+    // and skip antialiasing on high-density screens, where it is barely visible but costly
+    const touch = window.matchMedia('(pointer: coarse)').matches;
+    const dpr = window.devicePixelRatio || 1;
     const renderer = new THREE.WebGLRenderer({
       canvas: ui.canvas,
-      antialias: true,
+      antialias: dpr < 2,
       powerPreference: 'high-performance',
     });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+    renderer.setPixelRatio(Math.min(dpr, touch ? 1.5 : 1.75));
     renderer.setSize(window.innerWidth, window.innerHeight, false);
 
     const scene = new THREE.Scene();
@@ -1396,6 +1409,7 @@
   ui.next.addEventListener('click', () => go(1));
 
   function skipIntro() {
+    if (!started) return;
     if (introTl) introTl.kill();
     gsap.set(ui.veil, { opacity: 1 });
     enterMain();
@@ -1405,14 +1419,22 @@
   if (window.matchMedia('(pointer: coarse)').matches) ui.hint.textContent = 'Swipe, there is more';
 
   /* ---------- Start: wait for her to tap "Open your surprise" ---------- */
+  // The 3D scene may still be downloading: wait for it (the "Gathering petals…" line shows meanwhile)
+  let started = false;
   function begin() {
-    if (canStorm()) playIntro();
-    else enterMain();
+    sceneReady.then(() => {
+      started = true;
+      if (canStorm()) playIntro();
+      else enterMain();
+    });
   }
 
   if (skipRequested) {
     ui.app.classList.remove('gate-on');
-    enterMain();
+    sceneReady.then(() => {
+      started = true;
+      enterMain();
+    });
   } else {
     ui.gate.hidden = false;
     gsap.fromTo(ui.gate.children, { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 1, stagger: 0.15, ease: 'power3.out' });
