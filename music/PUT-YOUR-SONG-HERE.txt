@@ -1,0 +1,12 @@
+Put your song in this folder and name it exactly:
+
+    our-song.mp3
+
+Tips
+- MP3 works on every phone and browser.
+- Keep it under about 10 MB so the page loads quickly (GitHub rejects files over 100 MB).
+- To start the song at a favourite part (like the chorus), open script.js and set
+  musicStart to the number of seconds, e.g.  musicStart: 42,
+- Using a different file name? Change  music: 'music/our-song.mp3'  in script.js to match.
+
+You can delete this text file once your song is in place.
