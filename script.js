@@ -21,8 +21,9 @@
   const CONFIG = {
     to: 'My Love', // her name
     from: 'Yours, always', // how you sign the letter
-    music: 'music/our-song.mp3', // your song: put the file in the music folder with this name
-    musicStart: 0, // start the song at this many seconds (e.g. 42 to begin at the chorus)
+    youtube: '', // or play a song from YouTube instead: paste its link here
+    music: 'music/our-song.mp3', // or your own song file: put it in the music folder with this name
+    musicStart: 19, // start the song at this many seconds (e.g. 42 to begin at the chorus)
 
     // Shown one at a time when she taps the button on a slide
     reasons: [
@@ -370,13 +371,76 @@
     if (e.target === ui.letter) closeLetter();
   });
 
-  /* ---------- Music (only if CONFIG.music is set) ---------- */
+  /* ---------- Music: from YouTube (CONFIG.youtube) or an mp3 file (CONFIG.music) ---------- */
   let audio = null;
-  if (CONFIG.music) {
+  let yt = null; // the YouTube player, once it is ready
+  let wantMusic = false; // she has tapped in, so play as soon as the song is ready
+  const ytFade = { v: 0 };
+  const ytId = (() => {
+    const m = (CONFIG.youtube || '').match(/(?:youtu\.be\/|[?&]v=|\/embed\/|\/shorts\/)([\w-]{11})/);
+    return m ? m[1] : '';
+  })();
+
+  function setupYouTube() {
+    const holder = document.createElement('div');
+    holder.id = 'ytPlayer';
+    // Kept off-screen: the song is only background music
+    holder.style.cssText = 'position:fixed;left:-9999px;top:0;width:200px;height:200px;pointer-events:none;';
+    document.body.appendChild(holder);
+    window.onYouTubeIframeAPIReady = () => {
+      new YT.Player('ytPlayer', {
+        videoId: ytId,
+        playerVars: { autoplay: 0, controls: 0, playsinline: 1, rel: 0, start: CONFIG.musicStart || 0 },
+        events: {
+          onReady: (e) => {
+            yt = e.target;
+            yt.setVolume(0);
+            ui.music.hidden = false;
+            if (wantMusic) playMusic();
+          },
+          onStateChange: (e) => {
+            if (e.data === YT.PlayerState.ENDED) {
+              // loop the song
+              yt.seekTo(CONFIG.musicStart || 0, true);
+              yt.playVideo();
+            }
+            ui.musicLabel.textContent = e.data === YT.PlayerState.PLAYING ? 'Music off' : 'Music on';
+          },
+          onError: () => {
+            console.warn('The YouTube song could not play (the video may block embedding). Trying CONFIG.music instead.');
+            yt = null;
+            ui.music.hidden = true;
+            setupMp3();
+            if (wantMusic) playMusic();
+          },
+        },
+      });
+    };
+    const tag = document.createElement('script');
+    tag.src = 'https://www.youtube.com/iframe_api';
+    tag.onerror = setupMp3;
+    document.head.appendChild(tag);
+    ui.music.addEventListener('click', () => {
+      if (!yt) return;
+      if (yt.getPlayerState() === YT.PlayerState.PLAYING) yt.pauseVideo();
+      else playMusic();
+    });
+  }
+
+  if (ytId) setupYouTube();
+  else setupMp3();
+
+  function setupMp3() {
+    if (!CONFIG.music || audio) return;
     audio = new Audio();
-    audio.loop = true;
     audio.preload = 'auto';
     audio.volume = 0;
+    // Loop back to musicStart (not 0:00) each time the song ends
+    audio.addEventListener('ended', () => {
+      if (!audio) return;
+      audio.currentTime = CONFIG.musicStart || 0;
+      audio.play().catch(() => {});
+    });
     // The music button only appears once the song has actually loaded
     audio.addEventListener('loadedmetadata', () => {
       ui.music.hidden = false;
@@ -399,6 +463,13 @@
     audio.addEventListener('pause', setLabel);
   }
   function playMusic() {
+    wantMusic = true;
+    if (yt) {
+      yt.playVideo();
+      ytFade.v = yt.getVolume();
+      gsap.to(ytFade, { v: 60, duration: 3, overwrite: true, onUpdate: () => yt && yt.setVolume(ytFade.v) });
+      return;
+    }
     if (!audio) return;
     audio.play().then(() => gsap.to(audio, { volume: 0.6, duration: 3 })).catch(() => {});
   }
