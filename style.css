@@ -94,6 +94,14 @@ button {
 .anim:not(.loaded) .loader {
   display: block;
 }
+/* Cream behind the gate and intro, even before the 3D scene has drawn its first frame */
+.anim .app:not(.is-main) {
+  background: var(--cream);
+}
+/* The gate shows straight away; the loader only appears if she taps before the 3D scene is ready */
+.anim .app.gate-on .loader {
+  display: none;
+}
 @keyframes pulse {
   50% {
     opacity: 0.35;
@@ -713,5 +721,26 @@ h1 .wi {
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
+  }
+}
+
+/* ---------- Phones: notches, cut-outs and performance ---------- */
+/* Keep the bars clear of the iPhone notch / Dynamic Island and Android camera cut-outs */
+.top {
+  padding-top: max(24px, env(safe-area-inset-top));
+}
+.chrome {
+  padding-left: max(var(--pad), env(safe-area-inset-left));
+  padding-right: max(var(--pad), env(safe-area-inset-right));
+}
+@media (max-width: 760px) {
+  .top {
+    padding-top: max(18px, env(safe-area-inset-top));
+  }
+}
+/* The film grain is blended over the moving 3D scene on every frame: too costly for phone GPUs */
+@media (pointer: coarse) {
+  .grain {
+    display: none;
   }
 }
