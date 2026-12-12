@@ -23,7 +23,7 @@
     from: 'Yours, always', // how you sign the letter
     youtube: '', // or play a song from YouTube instead: paste its link here
     music: 'music/our-song.mp3', // or your own song file: put it in the music folder with this name
-    musicStart: 19, // start the song at this many seconds (e.g. 42 to begin at the chorus)
+    musicStart: 00, // start the song at this many seconds (e.g. 42 to begin at the chorus)
 
     // Shown one at a time when she taps the button on a slide
     reasons: [
